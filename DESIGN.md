@@ -26,7 +26,7 @@ simulation, reads what the robot program reports, and gives back structured resu
 | Build and test | Run the project's Gradle wrapper; return pass or fail, the failing tests and compile errors as data | Here now |
 | Simulate | Run the project's desktop simulation headless for a set time and mode; return exceptions, loop overruns, whether git-tracked files changed, and what the robot did according to its data log | Here now |
 | Inspect | Summarize any WPILib data log on its own (`log`) | Here now |
-| Inspect live | Read NetworkTables from a running simulation or robot (optional extra) | Planned |
+| Inspect live | Read NetworkTables from a running simulation or robot, and choose a routine on a SendableChooser (optional extra `nt`) | Here now |
 | Reach a robot | Find a robot, pull its logs (read only), deploy with a confirmed team number | Here now, not yet verified on a robot |
 | Java test kit | Base tests a robot project can extend: every autonomous routine loads, its named commands and markers are bound, the robot container builds | Planned (Gradle artifact) |
 
@@ -53,6 +53,7 @@ information only.
 | `frc-dev/build-receipt@1` | `build`, `test` |
 | `frc-dev/sim-receipt@1` | `sim` |
 | `frc-dev/log-summary@1` | `log` |
+| `frc-dev/nt@1` | `nt` |
 | `frc-dev/robot-receipt@1` | `robot discover`, `robot pull-logs`, `robot deploy` |
 
 ## 5. Build and test receipts
@@ -81,7 +82,7 @@ too). It waits for the robot program's start-up line, lets it run for the time a
 - **Outcome:** `ran`, `crashed` (an unhandled exception or the program quit), `exited`, `build-failed`, `did-not-start`
   (no start-up line within the limit) or `error` (no usable wrapper). With `--expect-motion`, a run that would be `ran` is
   instead `stood-still` (the watched pose never moved while enabled), `no-data-log` or `no-pose` (motion could not be
-  checked). The command exits 0 for `ran`, 1 for a failure, 4 for an error and 5 for `did-not-start`.
+  checked). With `--choose`, a choice that fails gives `not-chosen`. The command exits 0 for `ran`, 1 for a failure, 4 for an error and 5 for `did-not-start`.
 - **What the program printed:** each `Error at` report with its stack frames; warnings grouped by message with counts; loop
   overruns with the slowest time seen for each part of the loop WPILib timed; the simulation extensions it loaded.
 - **What the robot did.** WPILib's `DataLogManager` writes a data log (`.wpilog`) into `logs/` during desktop simulation.
@@ -94,6 +95,14 @@ too). It waits for the robot program's start-up line, lets it run for the time a
 - **Tracked files.** Some robot programs write into the project while simulating. The receipt lists git-tracked files that
   changed during the run. `--restore` puts them back, but only files that were clean before the run, so a person's own
   edits are never thrown away.
+
+- **Choosing a routine.** `--choose CHOOSER=OPTION` holds the Driver Station stand-in disabled, waits for the program's
+  start-up line, then acts as a dashboard over NetworkTables: it reads the chooser's `options`, refuses an option that is
+  not offered, publishes the option to `selected` and waits until `active` says it (WPILib's `SendableChooser` topics,
+  2026.2.1). Only then does the stand-in switch to the mode asked, and the time asked counts from that moment. A failed
+  choice stops the run as `not-chosen` (exit 1) with the robot never enabled. The receipt's `choice` holds the chooser,
+  the option, the options offered and what `active` said. Needs the optional extra `nt` (pyntcore); only
+  `frc_dev/nt.py` imports it.
 
 ## 6a. Log summaries
 
@@ -147,6 +156,7 @@ The command exits 0 for `found`, `deployed` and `pulled`, 1 for `not-found` and 
 | `frc_dev/version.py` | Version and commit for the `generator` block |
 | `frc_dev/doctor.py` | The machine and project report |
 | `frc_dev/jdk.py` | The JDK: java and javac, their versions, and the version the project asks for |
+| `frc_dev/nt.py` | Read NetworkTables, and choose on a SendableChooser (optional extra `nt`) |
 | `frc_dev/robot.py` | Find a robot and deploy to it through the project's own GradleRIO tasks |
 | `frc_dev/robotlogs.py` | Copy data logs off a robot over SFTP (optional extra `robot`) |
 | `frc_dev/gradle.py` | Run the project's Gradle wrapper with a time limit; stop it and everything it started |

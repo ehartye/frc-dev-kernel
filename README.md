@@ -15,10 +15,10 @@ Python 3.14 or newer.
 pip install --upgrade git+https://github.com/ehartye/frc-dev-kernel
 ```
 
-Reading logs off a robot needs one optional extra, paramiko:
+Two features need an optional extra: reading logs off a robot (`robot`, paramiko) and NetworkTables (`nt`, pyntcore):
 
 ```sh
-pip install --upgrade "frc-dev-kernel[robot] @ git+https://github.com/ehartye/frc-dev-kernel"
+pip install --upgrade "frc-dev-kernel[robot,nt] @ git+https://github.com/ehartye/frc-dev-kernel"
 ```
 
 ## Use
@@ -30,6 +30,8 @@ python -m frc_dev build path/to/robot-project --timeout 600
 python -m frc_dev test path/to/robot-project --rerun
 python -m frc_dev sim path/to/robot-project --seconds 20 --mode teleop --station red2 --restore
 python -m frc_dev sim path/to/robot-project --mode auto --station blue1 --restore --expect-motion
+python -m frc_dev sim path/to/robot-project --mode auto --station red2 --choose "Auto Chooser=Two Piece" --expect-motion
+python -m frc_dev nt --prefix /SmartDashboard
 python -m frc_dev log path/to/robot-project/logs
 python -m frc_dev robot discover path/to/robot-project
 python -m frc_dev robot pull-logs ROBOT_ADDRESS --to robot-logs --newest 4
@@ -55,6 +57,13 @@ says what the robot did: its Driver Station modes over time, its alliance statio
 while enabled. `--expect-motion` makes a run fail as `stood-still` when the robot's pose never moved while enabled, which
 catches an autonomous routine that loads but never drives. `--pose` names the pose entry to watch; by default it is the
 busiest `Pose2d` in the log.
+
+`--choose "CHOOSER=OPTION"` picks a routine on a WPILib `SendableChooser` (a SmartDashboard key, or a full path) before the
+robot is enabled: the robot stays disabled until the chooser says the option is active, then runs in the mode asked. An
+option the chooser does not offer stops the run as `not-chosen`, and the robot is never enabled. Needs the extra `nt`.
+
+`nt` reads NetworkTables from a running simulation (the default) or a robot (`--address`) and prints JSON (`frc-dev/nt@1`):
+every topic under `--prefix` with its value. Needs the extra `nt`.
 
 `log` summarizes a WPILib data log (a file, or the newest `.wpilog` in a folder) from a simulation or a robot, and prints
 JSON (`frc-dev/log-summary@1`): the Driver Station modes, the alliance station, and how far each robot pose moved.

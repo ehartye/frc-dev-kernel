@@ -137,8 +137,66 @@ class Motion(unittest.TestCase):
     def test_every_outcome_has_an_exit_code(self):
         """Catches a new outcome the command line cannot turn into an exit code."""
         for outcome in ("ran", "crashed", "exited", "build-failed", "did-not-start", "error", "stood-still",
-                        "no-data-log", "no-pose"):
+                        "no-data-log", "no-pose", "not-chosen"):
             self.assertIn(outcome, cli.SIM_EXIT)
+
+
+class Choosing(unittest.TestCase):
+    def run_choosing(self, result, seconds=1):
+        chooser = lambda path, option, timeout: dict(result)
+        with tempfile.TemporaryDirectory() as folder:
+            root, env = fake_project.make(folder, {"lines": [STARTED], "sleep": 60})
+            return sim.receipt(root, seconds=seconds, drive_station=False, env=env, startup_limit=30,
+                               choose=("Auto Chooser", "Two Piece"), chooser=chooser)
+
+    def test_a_choice_that_takes(self):
+        """Catches a chosen routine not reported, or the run timed from start-up instead of from enabling."""
+        made = self.run_choosing({"chosen": True, "active": "Two Piece"})
+        self.assertEqual(made["outcome"], "ran")
+        self.assertEqual(made["choice"]["chooser"], "/SmartDashboard/Auto Chooser")
+        self.assertTrue(made["choice"]["chosen"])
+
+    def test_a_choice_that_fails_stops_the_run(self):
+        """Catches a run that goes on (with the default routine) after the choice failed."""
+        made = self.run_choosing({"chosen": False, "problem": "'Two Piece' is not one of the chooser's options"}, seconds=30)
+        self.assertEqual(made["outcome"], "not-chosen")
+        self.assertEqual(cli.SIM_EXIT[made["outcome"]], 1)
+        self.assertLess(made["seconds"], 30)
+
+    def test_enabled_only_after_the_choice(self):
+        """Catches the robot enabled before its routine is chosen, which would start the default routine."""
+        stand_in = type("StandIn", (), {"mode": "disabled"})()
+        seen = []
+        def chooser(path, option, timeout):
+            seen.append(stand_in.mode)
+            return {"chosen": True}
+        choice = sim.Choice("Auto Chooser", "Two Piece", "auto", stand_in, chooser=chooser)
+        choice._run()
+        self.assertEqual((seen, stand_in.mode), (["disabled"], "auto"))
+
+    def test_control_a_failed_choice_never_enables(self):
+        """Control: when the choice fails the robot stays disabled."""
+        stand_in = type("StandIn", (), {"mode": "disabled"})()
+        choice = sim.Choice("Auto Chooser", "Nope", "auto", stand_in, chooser=lambda *_: {"chosen": False, "problem": "x"})
+        choice._run()
+        self.assertEqual(stand_in.mode, "disabled")
+        self.assertTrue(choice.failed)
+
+    def test_choose_needs_the_extra(self):
+        """Catches a missing NetworkTables extra found only after the simulation was started."""
+        import sys
+        from unittest import mock
+        with mock.patch.dict(sys.modules, {"ntcore": None}), tempfile.TemporaryDirectory() as folder:
+            root, env = fake_project.make(folder, {"lines": [STARTED]})
+            made = sim.receipt(root, seconds=1, drive_station=False, env=env, choose=("Auto Chooser", "Two Piece"))
+        self.assertEqual(made["outcome"], "error")
+        self.assertIn("frc-dev-kernel[nt]", made["problem"])
+        self.assertNotIn("command", made)
+
+    def test_choose_needs_an_option(self):
+        """Catches --choose without '=' run with a guessed option."""
+        with self.assertRaises(SystemExit):
+            cli.main(["sim", ".", "--choose", "Auto Chooser"])
 
 
 class TrackedFiles(unittest.TestCase):
