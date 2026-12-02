@@ -6,7 +6,8 @@ import unittest
 from pathlib import Path
 
 from frc_dev import driverstation, sim, simlog
-from tests import fake_project
+from frc_dev import cli
+from tests import fake_log, fake_project
 
 STARTED = "********** Robot program startup complete **********"
 CRASH = ["Error at java.base/java.util.Optional.get(Optional.java:143): Unhandled exception instantiating robot invented.Robot",
@@ -98,6 +99,46 @@ class Runs(unittest.TestCase):
         """Catches a failed build reported as a program that did not start."""
         made = self.run_scenario({"lines": ["BUILD FAILED in 2s"], "exit": 1}, seconds=5, startup_limit=10)
         self.assertEqual(made["outcome"], "build-failed")
+
+
+class Motion(unittest.TestCase):
+    def run_with_log(self, log, **options):
+        scenario = {"lines": [STARTED]}
+        if log is not None:
+            scenario["write_bytes"] = {"logs/FRC_invented.wpilog": log.bytes().hex()}
+        with tempfile.TemporaryDirectory() as folder:
+            root, env = fake_project.make(folder, scenario)
+            return sim.receipt(root, seconds=1, drive_station=False, env=env, **options)
+
+    def test_the_receipt_says_what_the_robot_did(self):
+        """Catches a run reported only as 'ran' when its data log shows whether the robot drove."""
+        made = self.run_with_log(fake_log.match(station=("red", 1)))
+        self.assertTrue(made["dataLog"]["found"])
+        self.assertEqual(made["dataLog"]["file"], "logs/FRC_invented.wpilog")
+        self.assertEqual(made["dataLog"]["station"], "red1")
+        self.assertAlmostEqual(made["dataLog"]["motion"]["metersWhileEnabled"], 4.0, delta=0.05)
+
+    def test_a_robot_that_never_moved_fails_when_motion_is_expected(self):
+        """Catches an auto that stands still reported as a good run, the gap that let a frozen auto look fine."""
+        made = self.run_with_log(fake_log.match(driven=False), expect_motion=True)
+        self.assertEqual(made["outcome"], "stood-still")
+        self.assertEqual(cli.SIM_EXIT[made["outcome"]], 1)
+
+    def test_control_a_robot_that_drove_passes(self):
+        """Control: the same check passes a robot that drove, so 'stood-still' is not just always returned."""
+        self.assertEqual(self.run_with_log(fake_log.match(), expect_motion=True)["outcome"], "ran")
+
+    def test_no_log_or_no_pose(self):
+        """Catches expected motion that cannot be checked passed as fine: no log, or no such pose in it."""
+        self.assertEqual(self.run_with_log(None, expect_motion=True)["outcome"], "no-data-log")
+        self.assertEqual(self.run_with_log(fake_log.match(), expect_motion=True, pose="Drive/Missing")["outcome"], "no-pose")
+        self.assertEqual(self.run_with_log(None)["outcome"], "ran")   # without the flag a missing log is only a note
+
+    def test_every_outcome_has_an_exit_code(self):
+        """Catches a new outcome the command line cannot turn into an exit code."""
+        for outcome in ("ran", "crashed", "exited", "build-failed", "did-not-start", "error", "stood-still",
+                        "no-data-log", "no-pose"):
+            self.assertIn(outcome, cli.SIM_EXIT)
 
 
 class TrackedFiles(unittest.TestCase):
