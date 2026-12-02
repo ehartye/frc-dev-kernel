@@ -27,7 +27,8 @@ python -m frc_dev sim path/to/robot-project --mode auto --station blue1 --restor
 python -m frc_dev log path/to/robot-project/logs
 ```
 
-`doctor` prints a JSON report (`frc-dev/doctor@1`): the Python and Java a build would use, whether Docker is available, and
+`doctor` prints a JSON report (`frc-dev/doctor@1`): the Python a build would use; the JDK (its `java` and `javac`, their
+versions, and the Java version the project's build file asks for, or `--expect-java N`); whether Docker is available; and
 what the folder holds of a GradleRIO project. Its `warnings` name setups that build wrongly without failing, such as Java
 sources with non-ASCII text compiled by a JDK older than 18 with no source encoding set. It installs and changes nothing.
 

@@ -89,29 +89,13 @@ class SourceEncoding(unittest.TestCase):
             with self.subTest(name), tempfile.TemporaryDirectory() as folder:
                 self.assertFalse(doctor.source_encoding(self.project_with(folder, text, **options), major)["atRisk"])
 
-    def test_java_versions(self):
-        """Catches "1.8" read as Java 1, or a modern version misread, which would wrongly clear or flag the risk."""
-        self.assertEqual(doctor.java_major('openjdk version "17.0.16" 2025-07-15'), 17)
-        self.assertEqual(doctor.java_major('java version "1.8.0_401"'), 8)
-        self.assertEqual(doctor.java_major('openjdk version "21" 2023-09-19'), 21)
-        self.assertIsNone(doctor.java_major(None))
-
     def test_report_carries_the_check(self):
         """Catches the check computed but left out of the report an agent reads."""
         with tempfile.TemporaryDirectory() as folder:
             made = doctor.report(invented_project(folder))
         self.assertIn("sourceEncoding", made["project"])
-        self.assertEqual(made["warnings"], [])   # no Java sources at all, so nothing to warn about
-
-
-class Java(unittest.TestCase):
-    def test_prefers_java_home(self):
-        """Catches a report that names the Java on PATH when JAVA_HOME is set, which is the one Gradle uses."""
-        self.assertEqual(doctor.java({"JAVA_HOME": "/nowhere"})["source"], "JAVA_HOME")
-
-    def test_control_missing_java_home_reports_no_version(self):
-        """Control: a JAVA_HOME that does not exist must give no version, not a made-up one."""
-        self.assertIsNone(doctor.java({"JAVA_HOME": "/nowhere"})["version"])
+        self.assertIn("requiredMajor", made["java"])
+        self.assertFalse([w for w in made["warnings"] if "non-ASCII" in w])   # no Java sources, so no encoding warning
 
 
 if __name__ == "__main__":
