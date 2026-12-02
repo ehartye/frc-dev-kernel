@@ -9,7 +9,8 @@ from frc_dev.sim import receipt as simulate
 from frc_dev.version import commit
 
 EXIT = {"passed": 0, "failed": 1, "timeout": 3, "error": 4}
-SIM_EXIT = {"ran": 0, "crashed": 1, "exited": 1, "build-failed": 1, "error": 4, "did-not-start": 5}
+SIM_EXIT = {"ran": 0, "crashed": 1, "exited": 1, "build-failed": 1, "stood-still": 1, "no-data-log": 1, "no-pose": 1, "error": 4,
+            "did-not-start": 5}
 
 
 def parser():
@@ -34,6 +35,9 @@ def parser():
     sim.add_argument("--startup-limit", type=float, default=300.0, help="give up if the program has not started after this many seconds")
     sim.add_argument("--no-driver-station", action="store_true", help="do not stand in for the Driver Station")
     sim.add_argument("--restore", action="store_true", help="put back git-tracked files the simulation changed (only files clean before)")
+    sim.add_argument("--expect-motion", action="store_true",
+                     help="fail (stood-still) if the robot's logged pose never moved while enabled")
+    sim.add_argument("--pose", default=None, help="the data-log entry holding the robot's pose (default: the busiest Pose2d)")
     return top
 
 
@@ -52,7 +56,8 @@ def main(argv=None):
         return EXIT[made["outcome"]]
     if args.command == "sim":
         made = simulate(args.project, seconds=args.seconds, mode=args.mode, station=args.station,
-                        startup_limit=args.startup_limit, drive_station=not args.no_driver_station, restore_files=args.restore)
+                        startup_limit=args.startup_limit, drive_station=not args.no_driver_station, restore_files=args.restore,
+                        expect_motion=args.expect_motion, pose=args.pose)
         print(json.dumps(made, indent=2))
         return SIM_EXIT[made["outcome"]]
     parser().print_help()

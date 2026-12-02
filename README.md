@@ -23,6 +23,7 @@ python -m frc_dev doctor path/to/robot-project
 python -m frc_dev build path/to/robot-project --timeout 600
 python -m frc_dev test path/to/robot-project --rerun
 python -m frc_dev sim path/to/robot-project --seconds 20 --mode teleop --station red2 --restore
+python -m frc_dev sim path/to/robot-project --mode auto --station blue1 --restore --expect-motion
 ```
 
 `doctor` prints a JSON report (`frc-dev/doctor@1`): the Python and Java a build would use, whether Docker is available, and
@@ -36,6 +37,12 @@ needs.
 (mode and alliance) through WPILib's Driver Station simulation extension. It prints a JSON receipt (`frc-dev/sim-receipt@1`):
 whether the program started, crashed or ran, its errors with stack frames, loop overruns and the slowest part of the loop,
 grouped warnings, and any git-tracked files the simulation changed (`--restore` puts back the ones that were clean before).
+
+If the robot program writes a WPILib data log (`DataLogManager.start()`, or a logging library built on it), the receipt also
+says what the robot did: its Driver Station modes over time, its alliance station, and how far each logged robot pose moved
+while enabled. `--expect-motion` makes a run fail as `stood-still` when the robot's pose never moved while enabled, which
+catches an autonomous routine that loads but never drives. `--pose` names the pose entry to watch; by default it is the
+busiest `Pose2d` in the log.
 
 ## Contributing
 

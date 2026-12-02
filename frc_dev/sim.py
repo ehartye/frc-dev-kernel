@@ -3,11 +3,33 @@ import subprocess
 import time
 from pathlib import Path
 
-from frc_dev import driverstation, gradle, simlog
+from frc_dev import driverstation, drivelog, gradle, simlog, wpilog
 from frc_dev.version import generator
 
 TAIL = 60
 DS_EXTENSION = "halsim_ds_socket"
+LOG_FOLDER = "logs"   # where WPILib's DataLogManager writes during desktop simulation
+
+
+def new_log(project, since):
+    """The newest data log the robot program wrote during this run, or None."""
+    folder = Path(project) / LOG_FOLDER
+    fresh = [path for path in folder.glob("*.wpilog") if path.stat().st_mtime >= since - 1] if folder.is_dir() else []
+    return max(fresh, key=lambda path: path.stat().st_mtime, default=None)
+
+
+def read_log(project, since, pose):
+    """The drive summary of this run's data log, or a note saying why there is none."""
+    path = new_log(project, since)
+    if path is None:
+        return {"found": False, "note": f"no new .wpilog in {LOG_FOLDER}/; the robot program writes one when it calls "
+                                         "DataLogManager.start() (or uses a logging library built on it)"}
+    try:
+        made = drivelog.summary(path, watch=pose)
+    except (OSError, wpilog.NotALog) as problem:
+        return {"found": False, "note": str(problem)}
+    made["file"] = (path.relative_to(project) if path.is_relative_to(project) else path).as_posix()
+    return {"found": True, **made}
 
 
 def tracked_changes(project):
@@ -63,11 +85,26 @@ def verdict(watch, ran):
     return "did-not-start"
 
 
+def with_motion(outcome, log, expect_motion):
+    """With expect_motion, a run where the watched robot pose never moved while enabled is a failure."""
+    if outcome != "ran" or not expect_motion:
+        return outcome
+    if not log["found"]:
+        return "no-data-log"
+    motion = log.get("motion")
+    if motion is None:
+        return "no-pose"    # no Pose2d entry in the log, or not the one asked for
+    return "stood-still" if motion["stoodStill"] else outcome
+
+
 def receipt(project, seconds=20.0, mode="disabled", station="blue1", startup_limit=300.0, drive_station=True,
-            restore_files=False, env=None):
+            restore_files=False, env=None, expect_motion=False, pose=None):
     """Simulate for 'seconds' after start-up in the given mode, then stop; return frc-dev/sim-receipt@1."""
-    record = {"format": "frc-dev/sim-receipt@1", "generator": generator(), "project": str(Path(project).resolve()),
-              "requested": {"seconds": seconds, "mode": mode, "station": station, "driverStation": drive_station}}
+    project = Path(project).resolve()
+    record = {"format": "frc-dev/sim-receipt@1", "generator": generator(), "project": str(project),
+              "requested": {"seconds": seconds, "mode": mode, "station": station, "driverStation": drive_station,
+                            "expectMotion": expect_motion, "pose": pose}}
+    began = time.time()
     before = tracked_changes(project)
     watch = Watch(seconds, startup_limit)
     stand_in = driverstation.StandIn(mode, station).start() if drive_station else None
@@ -85,10 +122,11 @@ def receipt(project, seconds=20.0, mode="disabled", station="blue1", startup_lim
     changed = None if after is None else sorted(set(after) - set(before or []))
     if restore_files and changed:
         restore(project, changed)
+    log = read_log(project, began, pose)
     return {
         **record,
         "command": ran["command"],
-        "outcome": verdict(watch, ran),
+        "outcome": with_motion(verdict(watch, ran), log, expect_motion),
         "startupSeconds": None if watch.started_at is None else round(watch.started_at - watch.launched, 1),
         "seconds": ran["seconds"],
         "extensions": loaded,
@@ -99,5 +137,6 @@ def receipt(project, seconds=20.0, mode="disabled", station="blue1", startup_lim
         "warnings": simlog.warnings(lines),
         "trackedFilesChanged": changed,
         "restored": bool(restore_files and changed),
+        "dataLog": log,
         "logTail": lines[-TAIL:],
     }

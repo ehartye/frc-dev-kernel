@@ -16,6 +16,9 @@ here = Path(__file__).resolve().parent
 scenario = json.loads((here / "scenario.json").read_text())
 for name, text in scenario.get("write", {}).items():
     (here / name).write_text(text)
+for name, hexed in scenario.get("write_bytes", {}).items():
+    (here / name).parent.mkdir(parents=True, exist_ok=True)
+    (here / name).write_bytes(bytes.fromhex(hexed))
 for line in scenario.get("lines", []):
     print(line, flush=True)
 if scenario.get("report"):

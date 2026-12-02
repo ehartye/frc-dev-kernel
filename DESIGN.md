@@ -24,8 +24,8 @@ simulation, reads what the robot program reports, and gives back structured resu
 |---|---|---|
 | Doctor | Report what a robot project needs from this machine (Python, Java, Docker, the project's Gradle files). Changes nothing. | Here now |
 | Build and test | Run the project's Gradle wrapper; return pass or fail, the failing tests and compile errors as data | Here now |
-| Simulate | Run the project's desktop simulation headless for a set time and mode; return exceptions, loop overruns and whether git-tracked files changed | Here now |
-| Inspect | Read NetworkTables from a running simulation or robot; summarize a WPILib data log | Planned (optional extras) |
+| Simulate | Run the project's desktop simulation headless for a set time and mode; return exceptions, loop overruns, whether git-tracked files changed, and what the robot did according to its data log | Here now |
+| Inspect | Read NetworkTables from a running simulation or robot (optional extra); summarize any WPILib data log on its own | Planned |
 | Reach a robot | Find a robot, pull its logs (read only), deploy with a confirmed team number | Planned |
 | Java test kit | Base tests a robot project can extend: every autonomous routine loads, its named commands and markers are bound, the robot container builds | Planned (Gradle artifact) |
 
@@ -76,10 +76,18 @@ too). It waits for the robot program's start-up line, lets it run for the time a
   control bits (test 0x01, autonomous 0x02, enabled 0x04), request (any bit in 0xF0 means a Driver Station is attached),
   station (0 to 2 red, 3 to 5 blue). No joystick data is sent. The receipt says whether the extension loaded.
 - **Outcome:** `ran`, `crashed` (an unhandled exception or the program quit), `exited`, `build-failed`, `did-not-start`
-  (no start-up line within the limit) or `error` (no usable wrapper). The command exits 0 for `ran`, 1 for a failure, 4 for an
-  error and 5 for `did-not-start`.
+  (no start-up line within the limit) or `error` (no usable wrapper). With `--expect-motion`, a run that would be `ran` is
+  instead `stood-still` (the watched pose never moved while enabled), `no-data-log` or `no-pose` (motion could not be
+  checked). The command exits 0 for `ran`, 1 for a failure, 4 for an error and 5 for `did-not-start`.
 - **What the program printed:** each `Error at` report with its stack frames; warnings grouped by message with counts; loop
   overruns with the slowest time seen for each part of the loop WPILib timed; the simulation extensions it loaded.
+- **What the robot did.** WPILib's `DataLogManager` writes a data log (`.wpilog`) into `logs/` during desktop simulation.
+  The newest log written during the run is read with the standard library (`wpilog.py`, WPILib's data log format 1.0; a
+  half-written last record is tolerated) and summarized under `dataLog`: Driver Station modes over time (from the `DS:`
+  entries), the alliance station (from the published `FMSInfo`), and for each `Pose2d` entry its first and last pose, the
+  meters it moved in all and while enabled, and when it last moved. A jump is a reset, not driving: faster than 10 m/s, or
+  over 0.5 m after the pose was not logged for 0.5 s (NetworkTables logs only changes, so a still robot leaves no samples).
+  `motion` is the watched pose: `--pose`, or the entry with the most samples. Without a data log the receipt says why.
 - **Tracked files.** Some robot programs write into the project while simulating. The receipt lists git-tracked files that
   changed during the run. `--restore` puts them back, but only files that were clean before the run, so a person's own
   edits are never thrown away.
@@ -96,4 +104,6 @@ too). It waits for the robot program's start-up line, lets it run for the time a
 | `frc_dev/build.py` | The build and test receipts |
 | `frc_dev/driverstation.py` | The Driver Station stand-in |
 | `frc_dev/simlog.py` | Read a simulated robot program's output |
+| `frc_dev/wpilog.py` | Read a WPILib data log with the standard library |
+| `frc_dev/drivelog.py` | Summarize Driver Station modes and robot motion from a data log |
 | `frc_dev/sim.py` | The simulation receipt, stopping rules and tracked-file guard |
