@@ -7,7 +7,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 PACKAGE = ROOT / "frc_dev"
 TEXT = [*PACKAGE.rglob("*.py"), ROOT / "README.md", ROOT / "DESIGN.md", ROOT / "AGENTS.md"]
-MACHINE_PATH = re.compile(r"[A-Za-z]:\\Users\\|/home/[a-z]|/Users/[A-Za-z]")
+# /home/lvuser is the robot's own account (WPILib's log folder on the robot), not anyone's machine.
+MACHINE_PATH = re.compile(r"[A-Za-z]:\\Users\\|/home/(?!lvuser/)[a-z]|/Users/[A-Za-z]")
 
 
 def too_long(source, module_limit=600, function_limit=120):
@@ -42,6 +43,8 @@ class Neutral(unittest.TestCase):
     def test_control_machine_path_is_caught(self):
         """Control: a home-folder path must match, so the check above can fail."""
         self.assertIsNotNone(MACHINE_PATH.search(r"C:\Users\someone\robot"))
+        self.assertIsNotNone(MACHINE_PATH.search("/home/someone/robot"))
+        self.assertIsNone(MACHINE_PATH.search("/home/lvuser/logs"))
 
 
 if __name__ == "__main__":

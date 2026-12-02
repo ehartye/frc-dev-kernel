@@ -27,7 +27,7 @@ simulation, reads what the robot program reports, and gives back structured resu
 | Simulate | Run the project's desktop simulation headless for a set time and mode; return exceptions, loop overruns, whether git-tracked files changed, and what the robot did according to its data log | Here now |
 | Inspect | Summarize any WPILib data log on its own (`log`) | Here now |
 | Inspect live | Read NetworkTables from a running simulation or robot (optional extra) | Planned |
-| Reach a robot | Find a robot, pull its logs (read only), deploy with a confirmed team number | Planned |
+| Reach a robot | Find a robot, pull its logs (read only), deploy with a confirmed team number | Here now, not yet verified on a robot |
 | Java test kit | Base tests a robot project can extend: every autonomous routine loads, its named commands and markers are bound, the robot container builds | Planned (Gradle artifact) |
 
 Out of scope, for good: measuring or judging a robot's mechanical design, game rules, review pages, publishing and CI policy.
@@ -53,6 +53,7 @@ information only.
 | `frc-dev/build-receipt@1` | `build`, `test` |
 | `frc-dev/sim-receipt@1` | `sim` |
 | `frc-dev/log-summary@1` | `log` |
+| `frc-dev/robot-receipt@1` | `robot discover`, `robot pull-logs`, `robot deploy` |
 
 ## 5. Build and test receipts
 
@@ -116,6 +117,28 @@ windows-1252), so a source with any non-ASCII character compiles into different 
 The project is at risk when its Java sources contain non-ASCII text, nothing sets UTF-8 (the build's `encoding`, or
 `-Dfile.encoding=UTF-8` in `org.gradle.jvmargs`), and the Java found is older than 18 or unknown.
 
+## 6c. Reach a robot
+
+Built and tested against stand-ins (a replaying Gradle wrapper and an SFTP stand-in); **not yet verified on a robot**, and
+every robot receipt says so with `verifiedOnRobot: false`.
+
+- **Find.** GradleRIO names its tasks after the project's deploy target: `discover<target>` finds the robot. The library
+  reads the targets from `gradlew tasks --all` and runs that task, so it holds no robot model, addresses or years: the
+  project's build knows them. The receipt lists every address tried with its state and reason, and the address used
+  (`Using <user> @ <address> for target <target>`, the deploy tool's own wording). Outcome `found`, `not-found`,
+  `timeout` or `error`.
+- **Copy logs.** Over SFTP, as WPILib's log download tool does: account `lvuser` with a blank password, folders `/u/logs`
+  (a USB drive) and `/home/lvuser/logs`; each can be changed. Only listing and reading happen on the robot. A log already
+  copied with the same size is not copied again. Each copy is summarized as `log` does. This feature alone needs the
+  optional extra `robot` (paramiko), and only `frc_dev/robotlogs.py` imports it. Outcome `pulled`, `failed` or `error`.
+- **Deploy.** Runs the project's own `deploy` task. Before it starts: `--confirm` must equal the project's team number
+  (`.wpilib/wpilib_preferences.json`); the project must be a git checkout with no uncommitted changes, unless
+  `--allow-dirty`, which the receipt records; then one sentence names the project, commit and team before anything moves.
+  Outcome `deployed`, `refused` (nothing ran), `failed`, `timeout` or `error`.
+
+The command exits 0 for `found`, `deployed` and `pulled`, 1 for `not-found` and `failed`, 2 for `refused`, 3 for
+`timeout` and 4 for `error`.
+
 ## 7. Module map
 
 | Module | Job |
@@ -124,6 +147,8 @@ The project is at risk when its Java sources contain non-ASCII text, nothing set
 | `frc_dev/version.py` | Version and commit for the `generator` block |
 | `frc_dev/doctor.py` | The machine and project report |
 | `frc_dev/jdk.py` | The JDK: java and javac, their versions, and the version the project asks for |
+| `frc_dev/robot.py` | Find a robot and deploy to it through the project's own GradleRIO tasks |
+| `frc_dev/robotlogs.py` | Copy data logs off a robot over SFTP (optional extra `robot`) |
 | `frc_dev/gradle.py` | Run the project's Gradle wrapper with a time limit; stop it and everything it started |
 | `frc_dev/results.py` | Read Gradle's output (outcome, task states, compile errors, warnings) and the JUnit reports |
 | `frc_dev/build.py` | The build and test receipts |
