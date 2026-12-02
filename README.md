@@ -5,7 +5,7 @@ Build, test, simulate and inspect FRC robot code from the command line, for peop
 It works on a WPILib robot project (Java, GradleRIO) and gives back structured results instead of an editor window. It is
 season-neutral: the robot project supplies its own WPILib year, image and team number.
 
-**Status: settling.** `doctor`, `build` and `test` exist so far. See [DESIGN.md](DESIGN.md) for the plan.
+**Status: settling.** `doctor`, `build`, `test` and `sim` exist so far. See [DESIGN.md](DESIGN.md) for the plan.
 
 ## Install
 
@@ -22,6 +22,7 @@ python -m frc_dev --version
 python -m frc_dev doctor path/to/robot-project
 python -m frc_dev build path/to/robot-project --timeout 600
 python -m frc_dev test path/to/robot-project --rerun
+python -m frc_dev sim path/to/robot-project --seconds 20 --mode teleop --station red2 --restore
 ```
 
 `doctor` prints a JSON report (`frc-dev/doctor@1`): the Python and Java a build would use, whether Docker is available, and
@@ -30,6 +31,11 @@ what the folder holds of a GradleRIO project. It installs and changes nothing.
 `build` and `test` run the project's own Gradle wrapper and print a JSON receipt (`frc-dev/build-receipt@1`): the outcome,
 compile errors with file and line, warnings, and test totals with each failing test. Set `JAVA_HOME` to the JDK the project
 needs.
+
+`sim` runs the project's desktop simulation with no window for a set time after start-up, standing in for the Driver Station
+(mode and alliance) through WPILib's Driver Station simulation extension. It prints a JSON receipt (`frc-dev/sim-receipt@1`):
+whether the program started, crashed or ran, its errors with stack frames, loop overruns and the slowest part of the loop,
+grouped warnings, and any git-tracked files the simulation changed (`--restore` puts back the ones that were clean before).
 
 ## Contributing
 

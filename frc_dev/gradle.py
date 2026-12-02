@@ -55,12 +55,12 @@ def _stop(process):
                 pass
 
 
-def run(project, arguments, timeout=None, env=None, on_line=None):
+def run(project, arguments, timeout=None, env=None, on_line=None, until=None):
     """Run the wrapper with the given arguments in the project folder.
 
     Returns a dictionary: the command, its exit code (None if it was stopped), whether the time limit stopped it, the
     seconds it took, and every line it printed. on_line, when given, sees each line as it arrives and may return True to
-    stop the run early.
+    stop the run early. until, when given, is asked about twice a second, printed lines or not, and may return True to stop.
     """
     command = [*wrapper(project), "--console=plain", *arguments]
     started = time.monotonic()
@@ -75,6 +75,9 @@ def run(project, arguments, timeout=None, env=None, on_line=None):
             left = None if timeout is None else timeout - (time.monotonic() - started)
             if left is not None and left <= 0:
                 timed_out = True
+                break
+            if until and until():
+                stopped = True
                 break
             try:
                 line = arrived.get(timeout=0.5 if left is None else min(0.5, left))

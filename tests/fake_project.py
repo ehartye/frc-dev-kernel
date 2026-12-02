@@ -14,6 +14,8 @@ import json, sys, time
 from pathlib import Path
 here = Path(__file__).resolve().parent
 scenario = json.loads((here / "scenario.json").read_text())
+for name, text in scenario.get("write", {}).items():
+    (here / name).write_text(text)
 for line in scenario.get("lines", []):
     print(line, flush=True)
 if scenario.get("report"):

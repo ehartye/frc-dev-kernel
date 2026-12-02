@@ -24,7 +24,7 @@ simulation, reads what the robot program reports, and gives back structured resu
 |---|---|---|
 | Doctor | Report what a robot project needs from this machine (Python, Java, Docker, the project's Gradle files). Changes nothing. | Here now |
 | Build and test | Run the project's Gradle wrapper; return pass or fail, the failing tests and compile errors as data | Here now |
-| Simulate | Run the project's desktop simulation headless for a set time and mode; return exceptions, loop overruns and whether git-tracked files changed | Planned |
+| Simulate | Run the project's desktop simulation headless for a set time and mode; return exceptions, loop overruns and whether git-tracked files changed | Here now |
 | Inspect | Read NetworkTables from a running simulation or robot; summarize a WPILib data log | Planned (optional extras) |
 | Reach a robot | Find a robot, pull its logs (read only), deploy with a confirmed team number | Planned |
 | Java test kit | Base tests a robot project can extend: every autonomous routine loads, its named commands and markers are bound, the robot container builds | Planned (Gradle artifact) |
@@ -50,6 +50,7 @@ information only.
 |---|---|
 | `frc-dev/doctor@1` | `doctor` |
 | `frc-dev/build-receipt@1` | `build`, `test` |
+| `frc-dev/sim-receipt@1` | `sim` |
 
 ## 5. Build and test receipts
 
@@ -64,7 +65,26 @@ folder, with plain console output. The receipt holds:
 
 A wrapper with Windows line endings cannot run on Linux; that is reported in plain words instead of the shell's error.
 
-## 6. Module map
+## 6. Simulation receipts
+
+`sim` runs the project's own `simulateJava` task (without a Gradle daemon, so stopping the run stops the robot program
+too). It waits for the robot program's start-up line, lets it run for the time asked, then stops everything it started.
+
+- **Driver Station stand-in.** Unless told not to, `sim` sends the Driver Station's UDP control packet (mode and alliance
+  station) to port 1110, 50 times a second. WPILib's Driver Station simulation extension (`halsim_ds_socket`) reads it; the
+  project turns that extension on in its build. Packet layout, from WPILib's own parser: sequence (2 bytes), protocol version,
+  control bits (test 0x01, autonomous 0x02, enabled 0x04), request (any bit in 0xF0 means a Driver Station is attached),
+  station (0 to 2 red, 3 to 5 blue). No joystick data is sent. The receipt says whether the extension loaded.
+- **Outcome:** `ran`, `crashed` (an unhandled exception or the program quit), `exited`, `build-failed`, `did-not-start`
+  (no start-up line within the limit) or `error` (no usable wrapper). The command exits 0 for `ran`, 1 for a failure, 4 for an
+  error and 5 for `did-not-start`.
+- **What the program printed:** each `Error at` report with its stack frames; warnings grouped by message with counts; loop
+  overruns with the slowest time seen for each part of the loop WPILib timed; the simulation extensions it loaded.
+- **Tracked files.** Some robot programs write into the project while simulating. The receipt lists git-tracked files that
+  changed during the run. `--restore` puts them back, but only files that were clean before the run, so a person's own
+  edits are never thrown away.
+
+## 7. Module map
 
 | Module | Job |
 |---|---|
@@ -74,3 +94,6 @@ A wrapper with Windows line endings cannot run on Linux; that is reported in pla
 | `frc_dev/gradle.py` | Run the project's Gradle wrapper with a time limit; stop it and everything it started |
 | `frc_dev/results.py` | Read Gradle's output (outcome, task states, compile errors, warnings) and the JUnit reports |
 | `frc_dev/build.py` | The build and test receipts |
+| `frc_dev/driverstation.py` | The Driver Station stand-in |
+| `frc_dev/simlog.py` | Read a simulated robot program's output |
+| `frc_dev/sim.py` | The simulation receipt, stopping rules and tracked-file guard |
