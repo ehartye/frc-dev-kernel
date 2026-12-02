@@ -21,6 +21,7 @@ Short rules for people and coding agents who change this library. The reasons ar
 ## Robot operations
 
 - Deploy only when the caller passes the target team number to confirm it, and say what is going where before starting.
+  Refuse uncommitted changes unless the caller allows them, and record it.
 - Never enable, disable or drive a robot. Never change firmware or the robot's operating-system image.
 - Pulling logs from a robot only reads.
 

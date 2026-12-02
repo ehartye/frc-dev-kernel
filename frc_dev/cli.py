@@ -2,13 +2,14 @@
 import argparse
 import json
 
-from frc_dev import __version__, drivelog, driverstation
+from frc_dev import __version__, drivelog, driverstation, robot, robotlogs
 from frc_dev.build import receipt
 from frc_dev.doctor import report
 from frc_dev.sim import receipt as simulate
 from frc_dev.version import commit
 
 EXIT = {"passed": 0, "failed": 1, "timeout": 3, "error": 4}
+ROBOT_EXIT = {"found": 0, "deployed": 0, "pulled": 0, "not-found": 1, "failed": 1, "refused": 2, "timeout": 3, "error": 4}
 SIM_EXIT = {"ran": 0, "crashed": 1, "exited": 1, "build-failed": 1, "stood-still": 1, "no-data-log": 1, "no-pose": 1, "error": 4,
             "did-not-start": 5}
 
@@ -40,6 +41,22 @@ def parser():
     sim.add_argument("--expect-motion", action="store_true",
                      help="fail (stood-still) if the robot's logged pose never moved while enabled")
     sim.add_argument("--pose", default=None, help="the data-log entry holding the robot's pose (default: the busiest Pose2d)")
+    robot = sub.add_parser("robot", help="find a robot, copy its logs, or deploy to it (deploying needs --confirm TEAM)")
+    acts = robot.add_subparsers(dest="action", required=True)
+    find = acts.add_parser("discover", help="find the robot with the project's own discover task; prints JSON")
+    find.add_argument("project", nargs="?", default=".", help="the robot project folder (default: here)")
+    find.add_argument("--target", default=None, help="the deploy target to find, when the project has several")
+    put = acts.add_parser("deploy", help="deploy the project's code after the guardrail checks; prints JSON")
+    put.add_argument("project", nargs="?", default=".", help="the robot project folder (default: here)")
+    put.add_argument("--confirm", type=int, required=True, help="the project's team number, to confirm the deploy")
+    put.add_argument("--allow-dirty", action="store_true", help="deploy even with uncommitted changes (recorded)")
+    logs = acts.add_parser("pull-logs", help="copy data logs off the robot over SFTP, reading only; prints JSON")
+    logs.add_argument("address", help="the robot's address, as robot discover found it")
+    logs.add_argument("--to", required=True, help="the local folder to copy the logs into")
+    logs.add_argument("--newest", type=int, default=None, help="copy only the newest N logs")
+    logs.add_argument("--user", default=robotlogs.USER, help=f"the robot account (default {robotlogs.USER})")
+    logs.add_argument("--folder", action="append", default=None,
+                      help=f"a folder on the robot to read (repeatable; default {' and '.join(robotlogs.FOLDERS)})")
     log = sub.add_parser("log", help="summarize a WPILib data log: modes, alliance, and how far the robot moved; prints JSON")
     log.add_argument("target", help="a .wpilog file, or a folder (the newest .wpilog in it is read)")
     log.add_argument("--pose", default=None, help="the entry holding the robot's pose (default: the busiest Pose2d)")
@@ -65,6 +82,16 @@ def main(argv=None):
                         expect_motion=args.expect_motion, pose=args.pose)
         print(json.dumps(made, indent=2))
         return SIM_EXIT[made["outcome"]]
+    if args.command == "robot":
+        if args.action == "discover":
+            made = robot.discover(args.project, target=args.target)
+        elif args.action == "deploy":
+            made = robot.deploy(args.project, args.confirm, allow_dirty=args.allow_dirty)
+        else:
+            made = robotlogs.pull(args.address, args.to, newest=args.newest, user=args.user,
+                                  folders=tuple(args.folder) if args.folder else robotlogs.FOLDERS)
+        print(json.dumps(made, indent=2))
+        return ROBOT_EXIT[made["outcome"]]
     if args.command == "log":
         made = drivelog.report(args.target, watch=args.pose)
         print(json.dumps(made, indent=2))

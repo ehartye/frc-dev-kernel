@@ -15,6 +15,12 @@ Python 3.14 or newer.
 pip install --upgrade git+https://github.com/ehartye/frc-dev-kernel
 ```
 
+Reading logs off a robot needs one optional extra, paramiko:
+
+```sh
+pip install --upgrade "frc-dev-kernel[robot] @ git+https://github.com/ehartye/frc-dev-kernel"
+```
+
 ## Use
 
 ```sh
@@ -25,6 +31,9 @@ python -m frc_dev test path/to/robot-project --rerun
 python -m frc_dev sim path/to/robot-project --seconds 20 --mode teleop --station red2 --restore
 python -m frc_dev sim path/to/robot-project --mode auto --station blue1 --restore --expect-motion
 python -m frc_dev log path/to/robot-project/logs
+python -m frc_dev robot discover path/to/robot-project
+python -m frc_dev robot pull-logs ROBOT_ADDRESS --to robot-logs --newest 4
+python -m frc_dev robot deploy path/to/robot-project --confirm TEAM_NUMBER
 ```
 
 `doctor` prints a JSON report (`frc-dev/doctor@1`): the Python a build would use; the JDK (its `java` and `javac`, their
@@ -49,6 +58,15 @@ busiest `Pose2d` in the log.
 
 `log` summarizes a WPILib data log (a file, or the newest `.wpilog` in a folder) from a simulation or a robot, and prints
 JSON (`frc-dev/log-summary@1`): the Driver Station modes, the alliance station, and how far each robot pose moved.
+
+`robot` reaches a real robot and prints JSON (`frc-dev/robot-receipt@1`). **Not yet verified on a robot:** these were
+built and tested against stand-ins.
+- `robot discover` finds the robot with the project's own GradleRIO discover task and lists every address it tried.
+- `robot pull-logs` copies `.wpilog` files off the robot over SFTP, reading only, then summarizes each like `log`.
+- `robot deploy --confirm TEAM` runs the project's own `deploy` task. It refuses unless `TEAM` is the project's team number,
+  and refuses uncommitted changes unless `--allow-dirty`; it says the target, team and commit before anything moves.
+
+Nothing here enables, disables or drives a robot, or changes its firmware or operating system.
 
 ## Contributing
 
