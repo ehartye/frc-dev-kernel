@@ -5,7 +5,7 @@ Build, test, simulate and inspect FRC robot code from the command line, for peop
 It works on a WPILib robot project (Java, GradleRIO) and gives back structured results instead of an editor window. It is
 season-neutral: the robot project supplies its own WPILib year, image and team number.
 
-**Status: settling.** `doctor`, `build`, `test` and `sim` exist so far. See [DESIGN.md](DESIGN.md) for the plan.
+**Status: settling.** `doctor`, `build`, `test`, `sim` and `log` exist so far. See [DESIGN.md](DESIGN.md) for the plan.
 
 ## Install
 
@@ -24,10 +24,12 @@ python -m frc_dev build path/to/robot-project --timeout 600
 python -m frc_dev test path/to/robot-project --rerun
 python -m frc_dev sim path/to/robot-project --seconds 20 --mode teleop --station red2 --restore
 python -m frc_dev sim path/to/robot-project --mode auto --station blue1 --restore --expect-motion
+python -m frc_dev log path/to/robot-project/logs
 ```
 
 `doctor` prints a JSON report (`frc-dev/doctor@1`): the Python and Java a build would use, whether Docker is available, and
-what the folder holds of a GradleRIO project. It installs and changes nothing.
+what the folder holds of a GradleRIO project. Its `warnings` name setups that build wrongly without failing, such as Java
+sources with non-ASCII text compiled by a JDK older than 18 with no source encoding set. It installs and changes nothing.
 
 `build` and `test` run the project's own Gradle wrapper and print a JSON receipt (`frc-dev/build-receipt@1`): the outcome,
 compile errors with file and line, warnings, and test totals with each failing test. Set `JAVA_HOME` to the JDK the project
@@ -43,6 +45,9 @@ says what the robot did: its Driver Station modes over time, its alliance statio
 while enabled. `--expect-motion` makes a run fail as `stood-still` when the robot's pose never moved while enabled, which
 catches an autonomous routine that loads but never drives. `--pose` names the pose entry to watch; by default it is the
 busiest `Pose2d` in the log.
+
+`log` summarizes a WPILib data log (a file, or the newest `.wpilog` in a folder) from a simulation or a robot, and prints
+JSON (`frc-dev/log-summary@1`): the Driver Station modes, the alliance station, and how far each robot pose moved.
 
 ## Contributing
 

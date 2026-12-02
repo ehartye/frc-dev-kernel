@@ -22,10 +22,11 @@ simulation, reads what the robot program reports, and gives back structured resu
 
 | Layer | Job | State |
 |---|---|---|
-| Doctor | Report what a robot project needs from this machine (Python, Java, Docker, the project's Gradle files). Changes nothing. | Here now |
+| Doctor | Report what a robot project needs from this machine (Python, Java, Docker, the project's Gradle files), and warn about setups that misbuild (Java source encoding). Changes nothing. | Here now |
 | Build and test | Run the project's Gradle wrapper; return pass or fail, the failing tests and compile errors as data | Here now |
 | Simulate | Run the project's desktop simulation headless for a set time and mode; return exceptions, loop overruns, whether git-tracked files changed, and what the robot did according to its data log | Here now |
-| Inspect | Read NetworkTables from a running simulation or robot (optional extra); summarize any WPILib data log on its own | Planned |
+| Inspect | Summarize any WPILib data log on its own (`log`) | Here now |
+| Inspect live | Read NetworkTables from a running simulation or robot (optional extra) | Planned |
 | Reach a robot | Find a robot, pull its logs (read only), deploy with a confirmed team number | Planned |
 | Java test kit | Base tests a robot project can extend: every autonomous routine loads, its named commands and markers are bound, the robot container builds | Planned (Gradle artifact) |
 
@@ -51,6 +52,7 @@ information only.
 | `frc-dev/doctor@1` | `doctor` |
 | `frc-dev/build-receipt@1` | `build`, `test` |
 | `frc-dev/sim-receipt@1` | `sim` |
+| `frc-dev/log-summary@1` | `log` |
 
 ## 5. Build and test receipts
 
@@ -91,6 +93,20 @@ too). It waits for the robot program's start-up line, lets it run for the time a
 - **Tracked files.** Some robot programs write into the project while simulating. The receipt lists git-tracked files that
   changed during the run. `--restore` puts them back, but only files that were clean before the run, so a person's own
   edits are never thrown away.
+
+## 6a. Log summaries
+
+`log` reads one data log, or the newest `.wpilog` in a folder, and prints the same summary `sim` puts under `dataLog`
+(section 6), with `outcome` `read`, or `error` and a `problem` when there is no readable log (exit 4). It reads logs from a
+simulation or copied off a robot alike. `--pose` names the pose entry to watch.
+
+## 6b. Doctor warnings
+
+`doctor` adds `warnings`, plain sentences about setups that build wrongly without failing. One check so far:
+`project.sourceEncoding`. Before JDK 18 the Java compiler reads sources in the system's default encoding (on Windows,
+windows-1252), so a source with any non-ASCII character compiles into different text and the program prints it garbled.
+The project is at risk when its Java sources contain non-ASCII text, nothing sets UTF-8 (the build's `encoding`, or
+`-Dfile.encoding=UTF-8` in `org.gradle.jvmargs`), and the Java found is older than 18 or unknown.
 
 ## 7. Module map
 
