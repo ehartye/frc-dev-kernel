@@ -62,6 +62,7 @@ def run(project, arguments, timeout=None, env=None, on_line=None, until=None):
     seconds it took, and every line it printed. on_line, when given, sees each line as it arrives and may return True to
     stop the run early. until, when given, is asked about twice a second, printed lines or not, and may return True to stop.
     """
+    project = Path(project).resolve()  # the wrapper runs inside the project, so its path must not be relative
     command = [*wrapper(project), "--console=plain", *arguments]
     started = time.monotonic()
     lines, timed_out, stopped = [], False, False
