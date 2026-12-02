@@ -84,6 +84,18 @@ class Receipts(unittest.TestCase):
         self.assertIsNone(results.task_state(["> Task :compileJava UP-TO-DATE"], "test"))
         self.assertEqual(results.task_state(["> Task :test"], "test"), "ran")
 
+    def test_relative_project_path(self):
+        """Catches a wrapper path built relative to the caller's folder but run from inside the project, which cannot be found."""
+        with tempfile.TemporaryDirectory() as folder:
+            root, env = fake_project.make(folder, {"lines": PASSED})
+            here = os.getcwd()
+            os.chdir(Path(root).parent)
+            try:
+                made = build.receipt(Path(root).name, "build", env=env)
+            finally:
+                os.chdir(here)
+        self.assertEqual(made["outcome"], "passed")
+
     def test_time_limit_stops_a_hung_run(self):
         """Catches a run that hangs past its time limit, or a stopped run reported as passed."""
         made = self.run_scenario({"lines": ["> Task :compileJava"], "sleep": 30}, task="build", timeout=3)
