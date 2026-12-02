@@ -102,8 +102,16 @@ simulation or copied off a robot alike. `--pose` names the pose entry to watch.
 
 ## 6b. Doctor warnings
 
-`doctor` adds `warnings`, plain sentences about setups that build wrongly without failing. One check so far:
-`project.sourceEncoding`. Before JDK 18 the Java compiler reads sources in the system's default encoding (on Windows,
+`doctor` adds `warnings`, plain sentences about setups that cannot build the project as asked, or build it wrongly without
+failing.
+
+**The JDK.** `java` and `javac` are found under `JAVA_HOME` when it is set (what Gradle uses), otherwise on `PATH`, and each
+reports its version line and major version. The project's required major comes from its own build file: a toolchain
+`languageVersion` first, then `targetCompatibility`, then `sourceCompatibility`; `--expect-java N` gives it when the build
+says nothing. The library holds no table of WPILib years. A warning names a missing `java` or `javac`, a `java` and
+`javac` from different JDKs, or a major other than the project asks for.
+
+**Source encoding.** `project.sourceEncoding`. Before JDK 18 the Java compiler reads sources in the system's default encoding (on Windows,
 windows-1252), so a source with any non-ASCII character compiles into different text and the program prints it garbled.
 The project is at risk when its Java sources contain non-ASCII text, nothing sets UTF-8 (the build's `encoding`, or
 `-Dfile.encoding=UTF-8` in `org.gradle.jvmargs`), and the Java found is older than 18 or unknown.
@@ -115,6 +123,7 @@ The project is at risk when its Java sources contain non-ASCII text, nothing set
 | `frc_dev/cli.py` | The command line |
 | `frc_dev/version.py` | Version and commit for the `generator` block |
 | `frc_dev/doctor.py` | The machine and project report |
+| `frc_dev/jdk.py` | The JDK: java and javac, their versions, and the version the project asks for |
 | `frc_dev/gradle.py` | Run the project's Gradle wrapper with a time limit; stop it and everything it started |
 | `frc_dev/results.py` | Read Gradle's output (outcome, task states, compile errors, warnings) and the JUnit reports |
 | `frc_dev/build.py` | The build and test receipts |

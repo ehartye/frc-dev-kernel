@@ -19,6 +19,8 @@ def parser():
     sub = top.add_subparsers(dest="command")
     doctor = sub.add_parser("doctor", help="report what a robot project needs from this machine; changes nothing")
     doctor.add_argument("project", nargs="?", default=".", help="the robot project folder (default: here)")
+    doctor.add_argument("--expect-java", type=int, default=None,
+                        help="the Java major the project needs, when its build file does not say")
     for name, what in (("build", "compile and run the project's checks with its Gradle wrapper"),
                        ("test", "run the project's unit tests with its Gradle wrapper")):
         task = sub.add_parser(name, help=f"{what}; prints a JSON receipt")
@@ -50,7 +52,7 @@ def main(argv=None):
         print(f"frc-dev-kernel {__version__} {commit() or 'no-commit'}")
         return 0
     if args.command == "doctor":
-        print(json.dumps(report(args.project), indent=2))
+        print(json.dumps(report(args.project, expect_java=args.expect_java), indent=2))
         return 0
     if args.command in ("build", "test"):
         made = receipt(args.project, args.command, offline=args.offline, no_daemon=args.no_daemon, rerun=args.rerun,
