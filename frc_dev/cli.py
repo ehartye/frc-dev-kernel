@@ -2,12 +2,14 @@
 import argparse
 import json
 
-from frc_dev import __version__
+from frc_dev import __version__, driverstation
 from frc_dev.build import receipt
 from frc_dev.doctor import report
+from frc_dev.sim import receipt as simulate
 from frc_dev.version import commit
 
 EXIT = {"passed": 0, "failed": 1, "timeout": 3, "error": 4}
+SIM_EXIT = {"ran": 0, "crashed": 1, "exited": 1, "build-failed": 1, "error": 4, "did-not-start": 5}
 
 
 def parser():
@@ -24,6 +26,14 @@ def parser():
         task.add_argument("--no-daemon", action="store_true", help="do not leave a Gradle daemon running afterwards")
         task.add_argument("--rerun", action="store_true", help="run the task even if Gradle thinks nothing changed")
         task.add_argument("--timeout", type=float, default=None, help="stop the run after this many seconds")
+    sim = sub.add_parser("sim", help="run the desktop simulation headless for a set time; prints a JSON receipt")
+    sim.add_argument("project", nargs="?", default=".", help="the robot project folder (default: here)")
+    sim.add_argument("--seconds", type=float, default=20.0, help="how long to run after the robot program starts (default 20)")
+    sim.add_argument("--mode", choices=sorted(driverstation.MODES), default="disabled", help="robot mode (default disabled)")
+    sim.add_argument("--station", choices=sorted(driverstation.STATIONS), default="blue1", help="alliance station (default blue1)")
+    sim.add_argument("--startup-limit", type=float, default=300.0, help="give up if the program has not started after this many seconds")
+    sim.add_argument("--no-driver-station", action="store_true", help="do not stand in for the Driver Station")
+    sim.add_argument("--restore", action="store_true", help="put back git-tracked files the simulation changed (only files clean before)")
     return top
 
 
@@ -40,5 +50,10 @@ def main(argv=None):
                        timeout=args.timeout)
         print(json.dumps(made, indent=2))
         return EXIT[made["outcome"]]
+    if args.command == "sim":
+        made = simulate(args.project, seconds=args.seconds, mode=args.mode, station=args.station,
+                        startup_limit=args.startup_limit, drive_station=not args.no_driver_station, restore_files=args.restore)
+        print(json.dumps(made, indent=2))
+        return SIM_EXIT[made["outcome"]]
     parser().print_help()
     return 2
