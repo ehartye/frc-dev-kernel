@@ -4,7 +4,12 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from frc_dev import drivelog, wpilog
+import json
+import os
+from contextlib import redirect_stdout
+from io import StringIO
+
+from frc_dev import cli, drivelog, wpilog
 from tests import fake_log
 
 
@@ -105,6 +110,35 @@ class Summary(unittest.TestCase):
         missing = self.summarize(log, watch="Drive/Missing")
         self.assertIsNone(missing["motion"])
         self.assertFalse(missing["watchedFound"])
+
+
+class LogCommand(unittest.TestCase):
+    def run_cli(self, *args):
+        out = StringIO()
+        with redirect_stdout(out):
+            code = cli.main(["log", *args])
+        return code, json.loads(out.getvalue())
+
+    def test_a_folder_reads_its_newest_log(self):
+        """Catches an older log summarized when given a folder, so the answer describes the wrong run."""
+        with tempfile.TemporaryDirectory() as folder:
+            old = saved(fake_log.match(driven=False), folder, "older.wpilog")
+            new = saved(fake_log.match(), folder, "newer.wpilog")
+            os.utime(old, (1_000_000, 1_000_000))
+            code, made = self.run_cli(folder)
+        self.assertEqual(code, 0)
+        self.assertEqual(made["format"], "frc-dev/log-summary@1")
+        self.assertTrue(made["file"].endswith("newer.wpilog"))
+        self.assertFalse(made["motion"]["stoodStill"])
+
+    def test_control_missing_or_not_a_log(self):
+        """Control: no log, or a file that is not one, is an error with exit 4, not an empty summary."""
+        with tempfile.TemporaryDirectory() as folder:
+            self.assertEqual(self.run_cli(str(Path(folder) / "none.wpilog"))[0], 4)
+            bad = Path(folder) / "bad.wpilog"
+            bad.write_text("not a log")
+            code, made = self.run_cli(str(bad))
+        self.assertEqual((code, made["outcome"]), (4, "error"))
 
 
 if __name__ == "__main__":

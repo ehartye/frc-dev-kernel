@@ -7,8 +7,10 @@ robot can drive, or it moved far after a quiet stretch. NetworkTables logs a val
 leaves no samples, and a moving robot's pose is logged many times a second.
 """
 import math
+from pathlib import Path
 
 from frc_dev import wpilog
+from frc_dev.version import generator
 
 POSE_TYPE = "struct:Pose2d"
 RESET_SPEED = 10.0     # meters per second; no robot drives this fast, so a faster step is a pose reset
@@ -112,6 +114,26 @@ def summary(path, watch=None):
         motion = {"entry": chosen["entry"], "metersWhileEnabled": chosen["metersWhileEnabled"],
                   "resets": chosen["resets"], "lastMovedAt": chosen["lastMovedAt"],
                   "stoodStill": chosen["metersWhileEnabled"] < STILL_ROBOT}
-    return {"file": str(path), "truncated": log.truncated, "endsAt": round(end, 2), "modes": timeline,
+    return {"file": Path(path).as_posix(), "truncated": log.truncated, "endsAt": round(end, 2), "modes": timeline,
             "station": alliance(log), "poses": poses[:POSES_SHOWN], "motion": motion,
             "watched": watch, "watchedFound": None if watch is None else chosen is not None}
+
+
+def newest(target):
+    """The log to read: the file itself, or the newest .wpilog in a folder; None if there is none."""
+    path = Path(target)
+    if path.is_dir():
+        return max(path.glob("*.wpilog"), key=lambda found: found.stat().st_mtime, default=None)
+    return path if path.is_file() else None
+
+
+def report(target, watch=None):
+    """frc-dev/log-summary@1 for a data log, or a folder of them (the newest is read)."""
+    record = {"format": "frc-dev/log-summary@1", "generator": generator(), "requested": {"target": str(target), "pose": watch}}
+    path = newest(target)
+    if path is None:
+        return {**record, "outcome": "error", "problem": f"no .wpilog file at {target}"}
+    try:
+        return {**record, "outcome": "read", **summary(path, watch=watch)}
+    except (OSError, wpilog.NotALog) as problem:
+        return {**record, "outcome": "error", "problem": str(problem)}

@@ -2,7 +2,7 @@
 import argparse
 import json
 
-from frc_dev import __version__, driverstation
+from frc_dev import __version__, drivelog, driverstation
 from frc_dev.build import receipt
 from frc_dev.doctor import report
 from frc_dev.sim import receipt as simulate
@@ -38,6 +38,9 @@ def parser():
     sim.add_argument("--expect-motion", action="store_true",
                      help="fail (stood-still) if the robot's logged pose never moved while enabled")
     sim.add_argument("--pose", default=None, help="the data-log entry holding the robot's pose (default: the busiest Pose2d)")
+    log = sub.add_parser("log", help="summarize a WPILib data log: modes, alliance, and how far the robot moved; prints JSON")
+    log.add_argument("target", help="a .wpilog file, or a folder (the newest .wpilog in it is read)")
+    log.add_argument("--pose", default=None, help="the entry holding the robot's pose (default: the busiest Pose2d)")
     return top
 
 
@@ -60,5 +63,9 @@ def main(argv=None):
                         expect_motion=args.expect_motion, pose=args.pose)
         print(json.dumps(made, indent=2))
         return SIM_EXIT[made["outcome"]]
+    if args.command == "log":
+        made = drivelog.report(args.target, watch=args.pose)
+        print(json.dumps(made, indent=2))
+        return 0 if made["outcome"] == "read" else 4
     parser().print_help()
     return 2
