@@ -14,7 +14,7 @@ jobs:
         with:
           python-version: "3.14"
       - name: Install the package
-        run: pip install .
+        run: pip install ".[robot,nt]"   # the optional extras too, so their tests run
       - name: Run the tests from the checkout
         run: python -m unittest discover -s tests -t .
       - name: Run the installed copy from another folder

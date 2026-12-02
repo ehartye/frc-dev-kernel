@@ -2,7 +2,7 @@
 import argparse
 import json
 
-from frc_dev import __version__, drivelog, driverstation, robot, robotlogs
+from frc_dev import __version__, drivelog, driverstation, nt, robot, robotlogs
 from frc_dev.build import receipt
 from frc_dev.doctor import report
 from frc_dev.sim import receipt as simulate
@@ -10,7 +10,7 @@ from frc_dev.version import commit
 
 EXIT = {"passed": 0, "failed": 1, "timeout": 3, "error": 4}
 ROBOT_EXIT = {"found": 0, "deployed": 0, "pulled": 0, "not-found": 1, "failed": 1, "refused": 2, "timeout": 3, "error": 4}
-SIM_EXIT = {"ran": 0, "crashed": 1, "exited": 1, "build-failed": 1, "stood-still": 1, "no-data-log": 1, "no-pose": 1, "error": 4,
+SIM_EXIT = {"ran": 0, "crashed": 1, "exited": 1, "build-failed": 1, "stood-still": 1, "not-chosen": 1, "no-data-log": 1, "no-pose": 1, "error": 4,
             "did-not-start": 5}
 
 
@@ -40,6 +40,8 @@ def parser():
     sim.add_argument("--restore", action="store_true", help="put back git-tracked files the simulation changed (only files clean before)")
     sim.add_argument("--expect-motion", action="store_true",
                      help="fail (stood-still) if the robot's logged pose never moved while enabled")
+    sim.add_argument("--choose", default=None, metavar="CHOOSER=OPTION",
+                     help="pick OPTION on a SendableChooser (a SmartDashboard key or a full path) before enabling")
     sim.add_argument("--pose", default=None, help="the data-log entry holding the robot's pose (default: the busiest Pose2d)")
     robot = sub.add_parser("robot", help="find a robot, copy its logs, or deploy to it (deploying needs --confirm TEAM)")
     acts = robot.add_subparsers(dest="action", required=True)
@@ -57,6 +59,10 @@ def parser():
     logs.add_argument("--user", default=robotlogs.USER, help=f"the robot account (default {robotlogs.USER})")
     logs.add_argument("--folder", action="append", default=None,
                       help=f"a folder on the robot to read (repeatable; default {' and '.join(robotlogs.FOLDERS)})")
+    tables = sub.add_parser("nt", help="read NetworkTables from a running simulation or robot; prints JSON")
+    tables.add_argument("--address", default=nt.ADDRESS, help=f"the server (default {nt.ADDRESS}, a desktop simulation)")
+    tables.add_argument("--prefix", default="/", help="read only topics under this prefix (default: all)")
+    tables.add_argument("--timeout", type=float, default=10.0, help="seconds to wait for the connection (default 10)")
     log = sub.add_parser("log", help="summarize a WPILib data log: modes, alliance, and how far the robot moved; prints JSON")
     log.add_argument("target", help="a .wpilog file, or a folder (the newest .wpilog in it is read)")
     log.add_argument("--pose", default=None, help="the entry holding the robot's pose (default: the busiest Pose2d)")
@@ -77,11 +83,20 @@ def main(argv=None):
         print(json.dumps(made, indent=2))
         return EXIT[made["outcome"]]
     if args.command == "sim":
+        choose = None
+        if args.choose is not None:
+            if "=" not in args.choose:
+                parser().error("--choose takes CHOOSER=OPTION, for example --choose \"Auto Chooser=Two Piece\"")
+            choose = tuple(args.choose.split("=", 1))
         made = simulate(args.project, seconds=args.seconds, mode=args.mode, station=args.station,
                         startup_limit=args.startup_limit, drive_station=not args.no_driver_station, restore_files=args.restore,
-                        expect_motion=args.expect_motion, pose=args.pose)
+                        expect_motion=args.expect_motion, pose=args.pose, choose=choose)
         print(json.dumps(made, indent=2))
         return SIM_EXIT[made["outcome"]]
+    if args.command == "nt":
+        made = nt.read(args.address, prefix=args.prefix, timeout=args.timeout)
+        print(json.dumps(made, indent=2))
+        return {"read": 0, "not-connected": 1, "error": 4}[made["outcome"]]
     if args.command == "robot":
         if args.action == "discover":
             made = robot.discover(args.project, target=args.target)

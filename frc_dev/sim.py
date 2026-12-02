@@ -1,9 +1,10 @@
 """Run a robot project's desktop simulation headless for a set time, and report what happened as data."""
 import subprocess
+import threading
 import time
 from pathlib import Path
 
-from frc_dev import driverstation, drivelog, gradle, simlog, wpilog
+from frc_dev import driverstation, drivelog, gradle, nt, simlog, wpilog
 from frc_dev.version import generator
 
 TAIL = 60
@@ -50,11 +51,53 @@ def restore(project, paths):
         subprocess.run(["git", "-C", str(project), "checkout", "--", *paths], capture_output=True, timeout=60)
 
 
+def network_chooser(path, option, timeout):
+    """Choose an option on the simulation's chooser over NetworkTables."""
+    with nt.Client() as client:
+        if not client.connected(timeout):
+            return {"chosen": False, "problem": "could not connect to the simulation's NetworkTables"}
+        return client.choose(path, option, timeout)
+
+
+class Choice:
+    """Once the program starts, choose an option on a SendableChooser, and only then enable the robot.
+
+    The Driver Station stand-in starts disabled, so the robot cannot begin a routine before the choice is made.
+    """
+
+    def __init__(self, path, option, mode, stand_in, chooser=network_chooser, timeout=15.0):
+        self.path, self.option, self.mode, self.stand_in = path, option, mode, stand_in
+        self.chooser, self.timeout = chooser, timeout
+        self.result, self.enabled_at = None, None
+
+    def begin(self):
+        threading.Thread(target=self._run, daemon=True).start()
+
+    def _run(self):
+        try:
+            result = self.chooser(self.path, self.option, self.timeout)
+        except Exception as problem:   # a failed choice is reported, never left to hang the run
+            result = {"chosen": False, "problem": f"{type(problem).__name__}: {problem}"}
+        if result.get("chosen"):
+            if self.stand_in:
+                self.stand_in.mode = self.mode
+            self.enabled_at = time.monotonic()
+        self.result = result
+
+    @property
+    def failed(self):
+        return self.result is not None and not self.result.get("chosen")
+
+    def report(self):
+        return {"chooser": nt.chooser_path(self.path), "option": self.option, **(self.result or {"chosen": False,
+                "problem": "the program never started, so nothing was chosen"})}
+
+
 class Watch:
     """Follows the robot program's output and decides when the run is over."""
 
-    def __init__(self, seconds, startup_limit):
-        self.seconds, self.startup_limit = seconds, startup_limit
+    def __init__(self, seconds, startup_limit, choice=None):
+        self.seconds, self.startup_limit, self.choice = seconds, startup_limit, choice
         self.launched = time.monotonic()
         self.started_at = None
         self.crash = False
@@ -62,22 +105,28 @@ class Watch:
     def line(self, text):
         if self.started_at is None and simlog.started(text):
             self.started_at = time.monotonic()
+            if self.choice:
+                self.choice.begin()
         if simlog.crashed(text):
             self.crash = True
         return False
 
     def done(self):
         now = time.monotonic()
-        if self.crash:
+        if self.crash or (self.choice and self.choice.failed):
             return True
         if self.started_at is None:
             return now - self.launched > self.startup_limit
+        if self.choice:   # the time asked counts from when the robot was enabled
+            return self.choice.enabled_at is not None and now - self.choice.enabled_at >= self.seconds
         return now - self.started_at >= self.seconds
 
 
 def verdict(watch, ran):
     if watch.crash:
         return "crashed"
+    if watch.choice and watch.choice.failed:
+        return "not-chosen"
     if watch.started_at is not None:
         return "ran" if ran["stoppedEarly"] or ran["exitCode"] in (0, None) else "exited"
     if simlog.outcome_failed(ran["lines"]):
@@ -98,16 +147,25 @@ def with_motion(outcome, log, expect_motion):
 
 
 def receipt(project, seconds=20.0, mode="disabled", station="blue1", startup_limit=300.0, drive_station=True,
-            restore_files=False, env=None, expect_motion=False, pose=None):
-    """Simulate for 'seconds' after start-up in the given mode, then stop; return frc-dev/sim-receipt@1."""
+            restore_files=False, env=None, expect_motion=False, pose=None, choose=None, chooser=None):
+    """Simulate for 'seconds' after start-up in the given mode, then stop; return frc-dev/sim-receipt@1.
+
+    'choose' is (chooser, option): pick that option on a SendableChooser before the robot is enabled, so the run uses it.
+    """
     project = Path(project).resolve()
     record = {"format": "frc-dev/sim-receipt@1", "generator": generator(), "project": str(project),
               "requested": {"seconds": seconds, "mode": mode, "station": station, "driverStation": drive_station,
-                            "expectMotion": expect_motion, "pose": pose}}
+                            "expectMotion": expect_motion, "pose": pose, "choose": list(choose) if choose else None}}
+    if choose and chooser is None:
+        try:
+            nt._ntcore()   # the extra is checked before anything starts
+        except nt.NoExtra as problem:
+            return {**record, "outcome": "error", "problem": str(problem)}
     began = time.time()
     before = tracked_changes(project)
-    watch = Watch(seconds, startup_limit)
-    stand_in = driverstation.StandIn(mode, station).start() if drive_station else None
+    stand_in = driverstation.StandIn("disabled" if choose else mode, station).start() if drive_station else None
+    choice = Choice(*choose, mode, stand_in, chooser=chooser or network_chooser) if choose else None
+    watch = Watch(seconds, startup_limit, choice)
     try:
         ran = gradle.run(project, ["simulateJava", "--no-daemon"], env=env, on_line=watch.line, until=watch.done,
                          timeout=startup_limit + seconds + 120)
@@ -138,5 +196,6 @@ def receipt(project, seconds=20.0, mode="disabled", station="blue1", startup_lim
         "trackedFilesChanged": changed,
         "restored": bool(restore_files and changed),
         "dataLog": log,
+        "choice": choice.report() if choice else None,
         "logTail": lines[-TAIL:],
     }

@@ -14,6 +14,8 @@ dependencies = []
 [project.optional-dependencies]
 # Reading logs off a robot over SFTP. Only frc_dev/robotlogs.py imports it.
 robot = ["paramiko>=5"]
+# NetworkTables: reading topics and choosing a routine in simulation. Only frc_dev/nt.py imports it.
+nt = ["pyntcore>=2026"]
 
 [project.urls]
 Source = "https://github.com/ehartye/frc-dev-kernel"
