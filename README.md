@@ -5,7 +5,7 @@ Build, test, simulate and inspect FRC robot code from the command line, for peop
 It works on a WPILib robot project (Java, GradleRIO) and gives back structured results instead of an editor window. It is
 season-neutral: the robot project supplies its own WPILib year, image and team number.
 
-**Status: settling.** `doctor`, `build`, `test`, `sim` and `log` exist so far. See [DESIGN.md](DESIGN.md) for the plan.
+**Status: settling.** `doctor`, `build`, `test`, `sim`, `nt`, `log` and `robot` exist so far. See [DESIGN.md](DESIGN.md) for the plan.
 
 ## Install
 
