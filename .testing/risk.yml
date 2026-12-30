@@ -1,0 +1,83 @@
+# Risk map for this library's own tests.
+# First matching area wins, so specific areas come before broad ones.
+phase: dev
+# No published consumer depends on a frozen format during the settling period.
+consumers: []
+weights:
+  wait: 1
+  agent: 1
+  ci: 1
+  churn: 1
+lanes:
+  edit:
+    runs: affected-files
+    trigger: agent-edit
+  merge:
+    runs: critical+standard
+    trigger: local-pre-push
+  # No scheduled run exists. A test tagged for this lane runs on request and at a release.
+  scheduled:
+    runs: all
+    trigger: on-request
+    os:
+      - windows
+      - ubuntu
+  release:
+    runs: all+clean-install
+    trigger: tag
+    os:
+      - windows
+      - ubuntu
+areas:
+  # Robot operations: reaching a real robot, deploying code and copying its logs.
+  - path: frc_dev/robot.py
+    tier: critical
+    why: finds a robot and deploys code to it; a broken guardrail could deploy to the wrong target or with uncommitted changes
+  - path: frc_dev/robotlogs.py
+    tier: critical
+    why: copies data logs off a robot over SFTP; must stay read-only and summarize accurately
+  # Standard library modules for build, simulation, logs, NetworkTables and CLI.
+  - path: frc_dev/build.py
+    tier: standard
+    why: runs Gradle build and test tasks and returns a JSON receipt
+  - path: frc_dev/gradle.py
+    tier: standard
+    why: runs the project's Gradle wrapper with a time limit and captures its output
+  - path: frc_dev/results.py
+    tier: standard
+    why: reads Gradle output and JUnit XML reports into structured error and test results
+  - path: frc_dev/sim.py
+    tier: standard
+    why: runs a desktop simulation headless and returns a JSON receipt
+  - path: frc_dev/simlog.py
+    tier: standard
+    why: reads simulation console output for start-up, crashes, overruns and warnings
+  - path: frc_dev/driverstation.py
+    tier: standard
+    why: sends Driver Station UDP control packets to a desktop simulation
+  - path: frc_dev/drivelog.py
+    tier: standard
+    why: summarizes Driver Station modes, alliance station and pose motion from a WPILib data log
+  - path: frc_dev/wpilog.py
+    tier: standard
+    why: reads WPILib .wpilog files using the standard library only
+  - path: frc_dev/nt.py
+    tier: standard
+    why: reads NetworkTables and selects a SendableChooser option before enabling in simulation
+  - path: frc_dev/doctor.py
+    tier: standard
+    why: inspects what a robot project needs from the machine without changing anything
+  - path: frc_dev/jdk.py
+    tier: standard
+    why: inspects the JDK and the Java version requested by the project build file
+  - path: frc_dev/cli.py
+    tier: standard
+    why: command-line parsing, dispatch and exit codes
+  # Documentation.
+  - path: "*.md"
+    tier: low
+    why: documentation and design notes
+  # Everything else in the package.
+  - path: frc_dev/**
+    tier: standard
+    why: package entry points and version metadata
